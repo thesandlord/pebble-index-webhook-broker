@@ -4,13 +4,7 @@ Small Go service that accepts Pebble Index `multipart/form-data` webhooks and fa
 
 ## Run with Docker
 
-Every push to `main` publishes the image (also on `v*.*.*` tags). `latest` tracks `main`; each build is also tagged `sha-<short>`. `linux/amd64` and `linux/arm64`.
-
-GitHub creates that package as private, and it has no API to change visibility, which is why the publish job cannot do it. Set it to **Public** once under package settings. After that, later pushes stay public and `docker pull` needs no login:
-
-https://github.com/users/thesandlord/packages/container/package/pebble-index-webhook-broker/settings
-
-Making it public is permanent.
+The image is public (`linux/amd64` and `linux/arm64`). `latest` tracks `main`; each build is also tagged `sha-<short>`. No registry login is required.
 
 ```
 ghcr.io/thesandlord/pebble-index-webhook-broker:latest
