@@ -57,7 +57,7 @@ docker compose up -d
 ## Pebble app setup
 
 1. Start the broker with the command above.
-2. Copy your Mac's Tailscale URL, e.g. `http://100.x.x.x:8090/webhook/pebble` or `http://<host>.<tailnet>.ts.net:8090/webhook/pebble`.
+2. Copy your home server's Tailscale URL, e.g. `http://100.x.x.x:8090/webhook/pebble` or `http://<host>.<tailnet>.ts.net:8090/webhook/pebble`.
 3. In the Pebble app → Index → Webhook:
    - **URL:** `http://<tailscale-host>:8090/webhook/pebble`
    - **Send:** transcription + audio (or both)
