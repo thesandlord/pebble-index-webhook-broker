@@ -58,25 +58,3 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-      # New GHCR packages are private even when the repo is public.
-      # Public packages can be pulled with no login, which is what the home server needs.
-      - name: Make package public
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -eu
-          for attempt in 1 2 3 4 5 6; do
-            if gh api --method PATCH \
-              -H "Accept: application/vnd.github+json" \
-              "/user/packages/container/pebble-index-webhook-broker/visibility" \
-              -f visibility=public; then
-              exit 0
-            fi
-            echo "package not public yet (attempt ${attempt}); retrying"
-            sleep 10
-          done
-          echo "packages visible to this token:" >&2
-          gh api "/user/packages?package_type=container" --jq '.[] | {name,visibility}' >&2 || true
-          echo "failed to mark ghcr.io package public" >&2
-          exit 1
