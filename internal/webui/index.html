@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pebble Broker</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f1419;
+      --card: #1a2332;
+      --text: #e7ecf3;
+      --muted: #8b9cb3;
+      --line: #2a3648;
+      --accent: #3b82f6;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+    h1 { margin: 0; font-size: 1.35rem; font-weight: 650; }
+    .sub { color: var(--muted); font-size: .9rem; }
+    h2 {
+      margin: 0 0 12px;
+      font-size: .75rem;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .clients {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+    }
+    .client-name {
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, .18);
+    }
+    .client-desc { color: var(--muted); font-size: .85rem; margin-top: 4px; }
+    .events { display: flex; flex-direction: column; gap: 12px; }
+    .event { display: flex; flex-direction: column; gap: 8px; }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      font-size: .8rem;
+      color: var(--muted);
+    }
+    .pill {
+      background: #243044;
+      border-radius: 999px;
+      padding: 2px 8px;
+      color: var(--text);
+    }
+    .transcript {
+      font-size: 1.05rem;
+      line-height: 1.4;
+      white-space: pre-wrap;
+    }
+    .empty, .error { color: var(--muted); padding: 8px 0; }
+    .error { color: var(--warn); }
+    audio { width: 100%; max-width: 420px; height: 36px; }
+    .no-audio { font-size: .8rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Pebble Broker</h1>
+      <div class="sub" id="status">Loading…</div>
+    </div>
+  </header>
+
+  <h2>Listening clients</h2>
+  <div class="clients" id="clients"></div>
+
+  <h2>Received messages</h2>
+  <div class="events" id="events"></div>
+
+  <script>
+    const clientsEl = document.getElementById("clients");
+    const eventsEl = document.getElementById("events");
+    const statusEl = document.getElementById("status");
+    let lastEventSig = null;
+
+    function el(tag, attrs, children) {
+      const node = document.createElement(tag);
+      if (attrs) Object.entries(attrs).forEach(([k, v]) => {
+        if (k === "text") node.textContent = v;
+        else if (v != null) node.setAttribute(k, v);
+      });
+      (children || []).forEach((c) => node.appendChild(c));
+      return node;
+    }
+
+    function formatWhen(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return iso;
+      return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
+    }
+
+    function formatDuration(ms) {
+      if (!ms || ms <= 0) return "";
+      if (ms < 1000) return ms + "ms";
+      return (ms / 1000).toFixed(3) + "s";
+    }
+
+    function renderClients(clients) {
+      clientsEl.replaceChildren();
+      if (!clients.length) {
+        clientsEl.appendChild(el("div", { class: "empty", text: "No clients registered." }));
+        return;
+      }
+      clients.forEach((c) => {
+        clientsEl.appendChild(el("div", { class: "card" }, [
+          el("div", { class: "client-name" }, [
+            el("span", { class: "dot" }),
+            el("span", { text: c.name || "unnamed" }),
+          ]),
+          el("div", { class: "client-desc", text: c.description || "Listening for recordings" }),
+        ]));
+      });
+    }
+
+    function renderEvents(events) {
+      const sig = events.map((e) => e.id + ":" + (e.files && e.files.audio ? "1" : "0")).join(",");
+      if (sig === lastEventSig) return;
+      lastEventSig = sig;
+      eventsEl.replaceChildren();
+      if (!events.length) {
+        eventsEl.appendChild(el("div", { class: "empty", text: "No recordings yet." }));
+        return;
+      }
+      events.forEach((e) => {
+        const metaKids = [
+          el("span", { text: formatWhen(e.received_at || e.recorded_at) }),
+        ];
+        if (e.trigger) metaKids.push(el("span", { class: "pill", text: e.trigger }));
+        if (e.client) metaKids.push(el("span", { class: "pill", text: e.client }));
+        if (e.audio && e.audio.present && e.audio.duration_ms) {
+          metaKids.push(el("span", { text: formatDuration(e.audio.duration_ms) }));
+        }
+
+        const body = [
+          el("div", { class: "meta" }, metaKids),
+          el("div", { class: "transcript", text: e.transcript || "(no transcript)" }),
+        ];
+        if (e.files && e.files.audio) {
+          body.push(el("audio", { controls: "", preload: "none", src: "/api/events/" + e.id + "/audio" }));
+        } else {
+          body.push(el("div", { class: "no-audio", text: "No audio" }));
+        }
+
+        eventsEl.appendChild(el("article", { class: "card event" }, body));
+      });
+    }
+
+    async function refresh() {
+      try {
+        const [clientsRes, eventsRes] = await Promise.all([
+          fetch("/api/clients"),
+          fetch("/api/events"),
+        ]);
+        if (!clientsRes.ok || !eventsRes.ok) throw new Error("request failed");
+        const clients = await clientsRes.json();
+        const events = await eventsRes.json();
+        renderClients(clients.clients || []);
+        renderEvents(events.events || []);
+        const n = (events.events || []).length;
+        statusEl.textContent = n + " recording" + (n === 1 ? "" : "s") + " on disk";
+      } catch (err) {
+        statusEl.textContent = "Failed to load";
+        if (!clientsEl.childElementCount) {
+          clientsEl.appendChild(el("div", { class: "error", text: String(err) }));
+        }
+      }
+    }
+
+    refresh();
+    setInterval(refresh, 60000);
+  </script>
+</body>
+</html>
