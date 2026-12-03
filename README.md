@@ -2,17 +2,61 @@
 
 Small Go service that accepts Pebble Index `multipart/form-data` webhooks and fans them out to in-process handlers (clients). Designed for Tailscale exposure — no public ingress required.
 
-Images are published to GitHub Container Registry on every push to `main` (and on `v*.*.*` tags):
+## Run with Docker
+
+Every push to `main` publishes a public image (also on `v*.*.*` tags). `latest` tracks `main`; each build is also tagged `sha-<short>`. `linux/amd64` and `linux/arm64`, no registry login required.
 
 ```
 ghcr.io/thesandlord/pebble-index-webhook-broker:latest
 ```
 
-The package is public (`linux/amd64` and `linux/arm64`), so `docker pull` needs no login. `latest` tracks `main`; each build is also tagged `sha-<short>`.
+Copy the env template, set at least `WEBHOOK_TOKEN`, and mount a directory for recordings:
+
+```bash
+cp .env.example .env
+mkdir -p data
+
+docker run -d \
+  --name pebble-broker \
+  --restart unless-stopped \
+  -p 8090:8090 \
+  --env-file .env \
+  -v "$PWD/data:/data" \
+  ghcr.io/thesandlord/pebble-index-webhook-broker:latest
+```
+
+`--env-file` is what loads `.env` into the container. Values are taken literally: the shell does not expand them, and quotation marks become part of the value, so leave quotes off. Keep `OUTPUT_DIR=/data` so it matches the volume, and `LISTEN_ADDR=:8090` so it matches the published port.
+
+Compose does the same thing with `env_file`:
+
+```yaml
+services:
+  pebble-broker:
+    image: ghcr.io/thesandlord/pebble-index-webhook-broker:latest
+    container_name: pebble-broker
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    env_file: .env
+    volumes:
+      - ./data:/data
+```
+
+```bash
+docker compose up -d
+docker compose logs -f pebble-broker
+```
+
+To pick up a new `latest`:
+
+```bash
+docker compose pull
+docker compose up -d
+```
 
 ## Pebble app setup
 
-1. Start the broker from the published image (port 8090, mount a data directory at `/data`).
+1. Start the broker with the command above.
 2. Copy your Mac's Tailscale URL, e.g. `http://100.x.x.x:8090/webhook/pebble` or `http://<host>.<tailnet>.ts.net:8090/webhook/pebble`.
 3. In the Pebble app → Index → Webhook:
    - **URL:** `http://<tailscale-host>:8090/webhook/pebble`
@@ -89,8 +133,13 @@ into the ring and only that recording gets forwarded.
 
 ## Local dev
 
+`go run` does not load `.env`. Export it yourself:
+
 ```bash
 cp .env.example .env
+set -a
+. ./.env
+set +a
 go run ./cmd/pebble-broker
 ```
 
@@ -146,7 +195,7 @@ only the transcript is emailed.
 | `SMTP_USER` | _(empty)_ | SMTP username (your Gmail address) |
 | `SMTP_PASS` | _(empty)_ | SMTP password — a Gmail app password, not your Google password |
 
-Pass them as environment variables. Leave `MUSE_EMAIL` empty to disable the client.
+Set them in `.env` (see `.env.example`). Leave `MUSE_EMAIL` empty to disable the client.
 
 ## Dashboard
 
